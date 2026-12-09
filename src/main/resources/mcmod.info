@@ -1,0 +1,16 @@
+[
+  {
+    "modid": "tasknote",
+    "name": "TaskNote",
+    "description": "Clipboard de checklist e to-do com HUD fixavel na tela e integracao com JEI para Minecraft 1.12.2.",
+    "version": "${version}",
+    "mcversion": "${mcversion}",
+    "url": "",
+    "updateUrl": "",
+    "authorList": ["Leal"],
+    "credits": "",
+    "logoFile": "assets/tasknote/logo.png",
+    "screenshots": [],
+    "dependencies": ["required-after:forge@[14.23.5.2859,)"]
+  }
+]
