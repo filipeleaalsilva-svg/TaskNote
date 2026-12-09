@@ -29,12 +29,12 @@
 
 ## Crafting (Survival)
 
-Receita acessível desde os primeiros minutos de jogo (`iron_nugget`, `paper` e qualquer `plankWood`):
+Receita *shaped* (`minecraft:writable_book`, `minecraft:iron_ingot`, `stickWood`, `plankWood` e `dyeBlue`):
 
 ```text
-[ ] [N] [ ]   N = Pepita de Ferro (minecraft:iron_nugget)
-[P] [W] [P]   P = Papel (minecraft:paper)
-[ ] [W] [ ]   W = Tábuas de Madeira (OreDict: plankWood)
+[S] [I] [S]   S = Graveto (OreDict: stickWood) | I = Barra de Ferro (minecraft:iron_ingot)
+[W] [B] [W]   B = Livro e Pena (minecraft:writable_book)
+[W] [D] [W]   W = Tábuas de Madeira (OreDict: plankWood) | D = Corante Azul (OreDict: dyeBlue)
 ```
 
 ---

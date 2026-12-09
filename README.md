@@ -29,12 +29,12 @@
 
 ## Crafting (Survival)
 
-Early-game shaped recipe (`iron_nugget`, `paper`, and any `plankWood`):
+Shaped recipe (`minecraft:writable_book`, `minecraft:iron_ingot`, `stickWood`, `plankWood`, and `dyeBlue`):
 
 ```text
-[ ] [N] [ ]   N = Iron Nugget (minecraft:iron_nugget)
-[P] [W] [P]   P = Paper (minecraft:paper)
-[ ] [W] [ ]   W = Wooden Planks (OreDict: plankWood)
+[S] [I] [S]   S = Stick (OreDict: stickWood) | I = Iron Ingot (minecraft:iron_ingot)
+[W] [B] [W]   B = Book and Quill (minecraft:writable_book)
+[W] [D] [W]   W = Wooden Planks (OreDict: plankWood) | D = Blue Dye (OreDict: dyeBlue)
 ```
 
 ---
