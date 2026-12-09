@@ -1,20 +1,28 @@
 {
   "type": "minecraft:crafting_shaped",
   "pattern": [
-    " N ",
-    "PWP",
-    " W "
+    "SIS",
+    "WBW",
+    "WDW"
   ],
   "key": {
-    "N": {
-      "item": "minecraft:iron_nugget"
+    "I": {
+      "item": "minecraft:iron_ingot"
     },
-    "P": {
-      "item": "minecraft:paper"
+    "B": {
+      "item": "minecraft:writable_book"
+    },
+    "S": {
+      "type": "forge:ore_dict",
+      "ore": "stickWood"
     },
     "W": {
       "type": "forge:ore_dict",
       "ore": "plankWood"
+    },
+    "D": {
+      "type": "forge:ore_dict",
+      "ore": "dyeBlue"
     }
   },
   "result": {
