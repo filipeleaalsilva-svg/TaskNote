@@ -8,6 +8,7 @@ import com.leal.tasknote.common.data.ClipboardData;
 import com.leal.tasknote.common.data.ClipboardData.TaskEntry;
 import com.leal.tasknote.common.data.ClipboardData.TaskPage;
 import com.leal.tasknote.common.data.ClipboardNbt;
+import com.leal.tasknote.common.data.ClipboardPalette;
 import com.leal.tasknote.common.data.ClipboardViewHelper;
 import com.leal.tasknote.common.data.ClipboardViewHelper.VisibleRow;
 import com.leal.tasknote.common.item.ItemClipboard;
@@ -44,9 +45,10 @@ import java.util.List;
 @Mod.EventBusSubscriber(modid = TaskNoteMod.MOD_ID, value = Side.CLIENT)
 public final class HudClipboardOverlay {
 
-    public static final int CARD_WIDTH = 160;
-    private static final int HEADER_HEIGHT = 15;
-    private static final int ROW_HEIGHT = 12;
+    public static final int MIN_CARD_WIDTH = 110;
+    public static final int MAX_CARD_WIDTH = 380;
+    public static final int HEADER_HEIGHT = 15;
+    public static final int ROW_HEIGHT = 12;
 
     private static final class CheckboxHit {
         final int localX;
@@ -78,6 +80,10 @@ public final class HudClipboardOverlay {
     private static boolean prevLeftMouseDown = false;
 
     private HudClipboardOverlay() {
+    }
+
+    public static int clampHudWidth(int width) {
+        return Math.max(MIN_CARD_WIDTH, Math.min(MAX_CARD_WIDTH, width));
     }
 
     public static boolean isModifierHeld() {
@@ -138,14 +144,18 @@ public final class HudClipboardOverlay {
         renderCard(
             mc,
             page,
+            data.getAccentColorIndex(),
+            data.getTextColorIndex(),
             snap,
             TaskNoteConfig.hud.hudX,
             TaskNoteConfig.hud.hudY,
+            clampHudWidth(TaskNoteConfig.hud.hudWidth),
             TaskNoteConfig.hud.hudScale,
             TaskNoteConfig.hud.hudOpacity,
             TaskNoteConfig.hud.hudShowCompleted,
             TaskNoteConfig.hud.hudMaxVisibleTasks,
             interactive,
+            false,
             activeHits
         );
     }
@@ -156,28 +166,51 @@ public final class HudClipboardOverlay {
     public static int renderPreviewCard(
         Minecraft mc,
         TaskPage page,
+        int accentIndex,
+        int textColorIndex,
         InventoryCounter.Snapshot snapshot,
         int hudX,
         int hudY,
+        int cardWidth,
         double scale,
         double opacity,
         boolean showCompleted,
         int maxVisibleTasks
     ) {
-        return renderCard(mc, page, snapshot, hudX, hudY, scale, opacity, showCompleted, maxVisibleTasks, true, null);
+        return renderCard(
+            mc,
+            page,
+            accentIndex,
+            textColorIndex,
+            snapshot,
+            hudX,
+            hudY,
+            clampHudWidth(cardWidth),
+            scale,
+            opacity,
+            showCompleted,
+            maxVisibleTasks,
+            true,
+            true,
+            null
+        );
     }
 
     private static int renderCard(
         Minecraft mc,
         TaskPage page,
+        int accentIndex,
+        int textColorIndex,
         InventoryCounter.Snapshot snapshot,
         int hudX,
         int hudY,
+        int cardWidth,
         double scale,
         double opacity,
         boolean showCompleted,
         int maxVisibleTasks,
         boolean highlightInteractive,
+        boolean editorMode,
         List<CheckboxHit> outHits
     ) {
         FontRenderer fr = mc.fontRenderer;
@@ -186,35 +219,43 @@ public final class HudClipboardOverlay {
         int shownCount = Math.min(limit, allRows.size());
         int hiddenCount = Math.max(0, allRows.size() - shownCount);
 
-        int bodyRows = Math.max(1, shownCount);
+        // No modo editor, mostra a altura real correspondente ao limite vertical configurado
+        int bodyRows = editorMode ? limit : Math.max(1, shownCount);
         int footerExtra = (hiddenCount > 0) ? 10 : 0;
         int cardHeight = HEADER_HEIGHT + (bodyRows * ROW_HEIGHT) + footerExtra + 4;
 
         int alpha = Math.max(25, Math.min(255, (int) (opacity * 255.0)));
         int bgColor = (alpha << 24) | 0x181C22;
         int headerColor = (Math.min(255, alpha + 25) << 24) | 0x222831;
-        int accentBlue = highlightInteractive ? 0xFF54A8E8 : 0xFF2185D0;
+        int accentCol = highlightInteractive
+            ? ClipboardPalette.getAccentLight(accentIndex)
+            : ClipboardPalette.getAccentPrimary(accentIndex);
+        int textCol = ClipboardPalette.getTextColor(textColorIndex, true);
 
         GlStateManager.pushMatrix();
         GlStateManager.enableBlend();
         GlStateManager.translate(hudX, hudY, 0.0F);
         GlStateManager.scale(scale, scale, 1.0);
 
-        // Fundo e barra superior azul (clipe minimalista)
-        Gui.drawRect(0, 0, CARD_WIDTH, cardHeight, bgColor);
-        Gui.drawRect(0, 0, CARD_WIDTH, HEADER_HEIGHT, headerColor);
-        Gui.drawRect(0, 0, CARD_WIDTH, 2, accentBlue);
+        Gui.drawRect(0, 0, cardWidth, cardHeight, bgColor);
+        Gui.drawRect(0, 0, cardWidth, HEADER_HEIGHT, headerColor);
+        Gui.drawRect(0, 0, cardWidth, 2, accentCol);
         if (highlightInteractive) {
-            Gui.drawRect(0, cardHeight - 1, CARD_WIDTH, cardHeight, accentBlue);
-            Gui.drawRect(0, 0, 1, cardHeight, accentBlue);
-            Gui.drawRect(CARD_WIDTH - 1, 0, CARD_WIDTH, cardHeight, accentBlue);
+            Gui.drawRect(0, cardHeight - 1, cardWidth, cardHeight, accentCol);
+            Gui.drawRect(0, 0, 1, cardHeight, accentCol);
+            Gui.drawRect(cardWidth - 1, 0, cardWidth, cardHeight, accentCol);
         }
 
-        String headerTitle = fr.trimStringToWidth(page.getTitle(), CARD_WIDTH - 12);
+        // Alca visual de redimensionamento no canto inferior direito quando no editor
+        if (editorMode) {
+            Gui.drawRect(cardWidth - 7, cardHeight - 7, cardWidth - 1, cardHeight - 1, accentCol);
+        }
+
+        String headerTitle = fr.trimStringToWidth(page.getTitle(), cardWidth - 12);
         fr.drawStringWithShadow(headerTitle, 5, 4, 0xFFE6E9EF);
 
         if (allRows.isEmpty()) {
-            String doneMsg = fr.trimStringToWidth(I18n.format("hud.tasknote.all_done"), CARD_WIDTH - 10);
+            String doneMsg = fr.trimStringToWidth(I18n.format("hud.tasknote.all_done"), cardWidth - 10);
             fr.drawStringWithShadow(doneMsg, 5, HEADER_HEIGHT + 3, 0xFF7F8C8D);
         } else {
             for (int i = 0; i < shownCount; i++) {
@@ -228,9 +269,8 @@ public final class HudClipboardOverlay {
                 int rowY = HEADER_HEIGHT + 2 + (i * ROW_HEIGHT);
                 int curX = 5 + (row.getDepth() * 8);
 
-                // Mini Checkbox (8x8)
                 int cbY = rowY + 1;
-                Gui.drawRect(curX, cbY, curX + 8, cbY + 8, checked ? 0xFF27AE60 : accentBlue);
+                Gui.drawRect(curX, cbY, curX + 8, cbY + 8, checked ? 0xFF27AE60 : accentCol);
                 Gui.drawRect(curX + 1, cbY + 1, curX + 7, cbY + 7, checked ? 0xFF2ECC71 : 0xFF14181D);
 
                 if (outHits != null) {
@@ -238,7 +278,6 @@ public final class HudClipboardOverlay {
                 }
                 curX += 11;
 
-                // Mini icone opcional
                 if (hasItem) {
                     ItemStack icon = ClipboardNbt.deserializeItem(entry.getItemSerializedNbt());
                     if (!icon.isEmpty()) {
@@ -253,7 +292,7 @@ public final class HudClipboardOverlay {
                     }
                 }
 
-                int rightLimit = CARD_WIDTH - 4;
+                int rightLimit = cardWidth - 4;
                 if (hasItem && req > 0) {
                     String countStr = avail + "/" + req;
                     int cw = fr.getStringWidth(countStr);
@@ -269,12 +308,12 @@ public final class HudClipboardOverlay {
 
                 String title = checked ? (TextFormatting.STRIKETHROUGH + entry.getTitle()) : entry.getTitle();
                 String trimmed = fr.trimStringToWidth(title, Math.max(16, rightLimit - curX));
-                fr.drawStringWithShadow(trimmed, curX, rowY + 1, checked ? 0xFF7F8C8D : 0xFFE6E9EF);
+                fr.drawStringWithShadow(trimmed, curX, rowY + 1, checked ? 0xFF7F8C8D : textCol);
             }
 
             if (hiddenCount > 0) {
                 String more = I18n.format("hud.tasknote.more", hiddenCount);
-                fr.drawStringWithShadow(more, 5, HEADER_HEIGHT + 2 + (shownCount * ROW_HEIGHT), 0xFF54A8E8);
+                fr.drawStringWithShadow(more, 5, HEADER_HEIGHT + 2 + (shownCount * ROW_HEIGHT), accentCol);
             }
         }
 

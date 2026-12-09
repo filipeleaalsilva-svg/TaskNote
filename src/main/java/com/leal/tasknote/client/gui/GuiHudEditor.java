@@ -27,20 +27,45 @@ public class GuiHudEditor extends GuiScreen {
     private static final int BTN_SCALE_UP = 3;
     private static final int BTN_TOGGLE_DONE = 4;
     private static final int BTN_DONE = 5;
+    private static final int BTN_WIDTH_DOWN = 6;
+    private static final int BTN_WIDTH_LABEL = 7;
+    private static final int BTN_WIDTH_UP = 8;
+    private static final int BTN_ROWS_DOWN = 9;
+    private static final int BTN_ROWS_LABEL = 10;
+    private static final int BTN_ROWS_UP = 11;
+
+    private enum DragMode {
+        NONE,
+        MOVE,
+        RESIZE_W,
+        RESIZE_H,
+        RESIZE_WH
+    }
 
     private final GuiScreen parentScreen;
     private final TaskPage previewPage;
+    private final int accentIndex;
+    private final int textColorIndex;
 
-    private boolean dragging = false;
-    private int dragOffsetX = 0;
-    private int dragOffsetY = 0;
+    private DragMode dragMode = DragMode.NONE;
+    private int dragStartMouseX = 0;
+    private int dragStartMouseY = 0;
+    private int dragStartX = 0;
+    private int dragStartY = 0;
+    private int dragStartWidth = 170;
+    private int dragStartRows = 8;
     private int lastCardLocalHeight = 60;
 
     private GuiButton btnScaleReset;
     private GuiButton btnToggleDone;
+    private GuiButton btnWidthLabel;
+    private GuiButton btnRowsLabel;
 
     public GuiHudEditor(GuiScreen parentScreen, ClipboardData data) {
         this.parentScreen = parentScreen;
+        this.accentIndex = data != null ? data.getAccentColorIndex() : 0;
+        this.textColorIndex = data != null ? data.getTextColorIndex() : 0;
+
         TaskPage candidate = null;
         if (data != null) {
             candidate = data.findPage(data.getPinnedPageId());
@@ -66,22 +91,59 @@ public class GuiHudEditor extends GuiScreen {
         super.initGui();
         this.buttonList.clear();
         int centerX = this.width / 2;
-        int bottomY = this.height - 32;
+        int bottomY = this.height - 26;
 
-        this.buttonList.add(new GuiButton(BTN_SCALE_DOWN, centerX - 115, bottomY - 22, 24, 20, "-"));
-        this.btnScaleReset = new GuiButton(BTN_SCALE_RESET, centerX - 89, bottomY - 22, 68, 20, formatScaleLabel());
+        // Linha 1 de controles: Largura Horizontal (W) e Linhas Verticais (H)
+        int row1Y = bottomY - 44;
+        this.buttonList.add(new GuiButton(BTN_WIDTH_DOWN, centerX - 135, row1Y, 22, 18, "W-"));
+        this.btnWidthLabel = new GuiButton(BTN_WIDTH_LABEL, centerX - 111, row1Y, 84, 18, formatWidthLabel());
+        this.buttonList.add(this.btnWidthLabel);
+        this.buttonList.add(new GuiButton(BTN_WIDTH_UP, centerX - 25, row1Y, 22, 18, "W+"));
+
+        this.buttonList.add(new GuiButton(BTN_ROWS_DOWN, centerX + 5, row1Y, 22, 18, "H-"));
+        this.btnRowsLabel = new GuiButton(BTN_ROWS_LABEL, centerX + 29, row1Y, 82, 18, formatRowsLabel());
+        this.buttonList.add(this.btnRowsLabel);
+        this.buttonList.add(new GuiButton(BTN_ROWS_UP, centerX + 113, row1Y, 22, 18, "H+"));
+
+        // Linha 2 de controles: Escala e Mostrar Concluidas
+        int row2Y = bottomY - 22;
+        this.buttonList.add(new GuiButton(BTN_SCALE_DOWN, centerX - 135, row2Y, 22, 18, "-"));
+        this.btnScaleReset = new GuiButton(BTN_SCALE_RESET, centerX - 111, row2Y, 84, 18, formatScaleLabel());
         this.buttonList.add(this.btnScaleReset);
-        this.buttonList.add(new GuiButton(BTN_SCALE_UP, centerX - 19, bottomY - 22, 24, 20, "+"));
+        this.buttonList.add(new GuiButton(BTN_SCALE_UP, centerX - 25, row2Y, 22, 18, "+"));
 
-        this.btnToggleDone = new GuiButton(BTN_TOGGLE_DONE, centerX + 9, bottomY - 22, 106, 20, formatShowDoneLabel());
+        this.btnToggleDone = new GuiButton(BTN_TOGGLE_DONE, centerX + 5, row2Y, 130, 18, formatShowDoneLabel());
         this.buttonList.add(this.btnToggleDone);
 
-        this.buttonList.add(new GuiButton(BTN_DONE, centerX - 50, bottomY, 100, 20, I18n.format("gui.tasknote.save")));
+        this.buttonList.add(new GuiButton(BTN_DONE, centerX - 50, bottomY, 100, 18, I18n.format("gui.tasknote.save")));
+    }
+
+    private void refreshButtonLabels() {
+        if (this.btnScaleReset != null) {
+            this.btnScaleReset.displayString = formatScaleLabel();
+        }
+        if (this.btnWidthLabel != null) {
+            this.btnWidthLabel.displayString = formatWidthLabel();
+        }
+        if (this.btnRowsLabel != null) {
+            this.btnRowsLabel.displayString = formatRowsLabel();
+        }
+        if (this.btnToggleDone != null) {
+            this.btnToggleDone.displayString = formatShowDoneLabel();
+        }
     }
 
     private String formatScaleLabel() {
         int pct = (int) Math.round(TaskNoteConfig.hud.hudScale * 100.0);
-        return pct + "%";
+        return I18n.format("gui.tasknote.hud_scale", pct);
+    }
+
+    private String formatWidthLabel() {
+        return I18n.format("gui.tasknote.hud_width", HudClipboardOverlay.clampHudWidth(TaskNoteConfig.hud.hudWidth));
+    }
+
+    private String formatRowsLabel() {
+        return I18n.format("gui.tasknote.hud_rows", TaskNoteConfig.hud.hudMaxVisibleTasks);
     }
 
     private String formatShowDoneLabel() {
@@ -105,30 +167,47 @@ public class GuiHudEditor extends GuiScreen {
             adjustScale(-0.1);
         } else if (button.id == BTN_SCALE_RESET) {
             TaskNoteConfig.hud.hudScale = 1.0;
-            this.btnScaleReset.displayString = formatScaleLabel();
             clampPosition();
         } else if (button.id == BTN_SCALE_UP) {
             adjustScale(0.1);
+        } else if (button.id == BTN_WIDTH_DOWN) {
+            TaskNoteConfig.hud.hudWidth = HudClipboardOverlay.clampHudWidth(TaskNoteConfig.hud.hudWidth - 12);
+            clampPosition();
+        } else if (button.id == BTN_WIDTH_LABEL) {
+            TaskNoteConfig.hud.hudWidth = 170;
+            clampPosition();
+        } else if (button.id == BTN_WIDTH_UP) {
+            TaskNoteConfig.hud.hudWidth = HudClipboardOverlay.clampHudWidth(TaskNoteConfig.hud.hudWidth + 12);
+            clampPosition();
+        } else if (button.id == BTN_ROWS_DOWN) {
+            TaskNoteConfig.hud.hudMaxVisibleTasks = Math.max(1, TaskNoteConfig.hud.hudMaxVisibleTasks - 1);
+            clampPosition();
+        } else if (button.id == BTN_ROWS_LABEL) {
+            TaskNoteConfig.hud.hudMaxVisibleTasks = 8;
+            clampPosition();
+        } else if (button.id == BTN_ROWS_UP) {
+            TaskNoteConfig.hud.hudMaxVisibleTasks = Math.min(30, TaskNoteConfig.hud.hudMaxVisibleTasks + 1);
+            clampPosition();
         } else if (button.id == BTN_TOGGLE_DONE) {
             TaskNoteConfig.hud.hudShowCompleted = !TaskNoteConfig.hud.hudShowCompleted;
-            this.btnToggleDone.displayString = formatShowDoneLabel();
         } else if (button.id == BTN_DONE) {
             ConfigManager.sync(TaskNoteMod.MOD_ID, Config.Type.INSTANCE);
             this.mc.displayGuiScreen(this.parentScreen);
+            return;
         }
+        refreshButtonLabels();
     }
 
     private void adjustScale(double delta) {
         double next = Math.round((TaskNoteConfig.hud.hudScale + delta) * 20.0) / 20.0;
         TaskNoteConfig.hud.hudScale = Math.max(0.5, Math.min(2.0, next));
-        if (this.btnScaleReset != null) {
-            this.btnScaleReset.displayString = formatScaleLabel();
-        }
+        refreshButtonLabels();
         clampPosition();
     }
 
     private void clampPosition() {
-        int scaledW = (int) Math.ceil(HudClipboardOverlay.CARD_WIDTH * TaskNoteConfig.hud.hudScale);
+        int cardW = HudClipboardOverlay.clampHudWidth(TaskNoteConfig.hud.hudWidth);
+        int scaledW = (int) Math.ceil(cardW * TaskNoteConfig.hud.hudScale);
         int scaledH = (int) Math.ceil(this.lastCardLocalHeight * TaskNoteConfig.hud.hudScale);
         int maxX = Math.max(0, this.width - scaledW);
         int maxY = Math.max(0, this.height - scaledH);
@@ -154,9 +233,12 @@ public class GuiHudEditor extends GuiScreen {
         this.lastCardLocalHeight = HudClipboardOverlay.renderPreviewCard(
             this.mc,
             this.previewPage,
+            this.accentIndex,
+            this.textColorIndex,
             snap,
             TaskNoteConfig.hud.hudX,
             TaskNoteConfig.hud.hudY,
+            TaskNoteConfig.hud.hudWidth,
             TaskNoteConfig.hud.hudScale,
             TaskNoteConfig.hud.hudOpacity,
             TaskNoteConfig.hud.hudShowCompleted,
@@ -170,14 +252,32 @@ public class GuiHudEditor extends GuiScreen {
     protected void mouseClicked(int mouseX, int mouseY, int mouseButton) throws IOException {
         super.mouseClicked(mouseX, mouseY, mouseButton);
         if (mouseButton == 0) {
-            int scaledW = (int) Math.ceil(HudClipboardOverlay.CARD_WIDTH * TaskNoteConfig.hud.hudScale);
+            int cardW = HudClipboardOverlay.clampHudWidth(TaskNoteConfig.hud.hudWidth);
+            int scaledW = (int) Math.ceil(cardW * TaskNoteConfig.hud.hudScale);
             int scaledH = (int) Math.ceil(this.lastCardLocalHeight * TaskNoteConfig.hud.hudScale);
             int hx = TaskNoteConfig.hud.hudX;
             int hy = TaskNoteConfig.hud.hudY;
+
             if (mouseX >= hx && mouseX < hx + scaledW && mouseY >= hy && mouseY < hy + scaledH) {
-                this.dragging = true;
-                this.dragOffsetX = mouseX - hx;
-                this.dragOffsetY = mouseY - hy;
+                boolean nearRight = mouseX >= (hx + scaledW - 10);
+                boolean nearBottom = mouseY >= (hy + scaledH - 10);
+
+                this.dragStartMouseX = mouseX;
+                this.dragStartMouseY = mouseY;
+                this.dragStartX = hx;
+                this.dragStartY = hy;
+                this.dragStartWidth = cardW;
+                this.dragStartRows = TaskNoteConfig.hud.hudMaxVisibleTasks;
+
+                if (nearRight && nearBottom) {
+                    this.dragMode = DragMode.RESIZE_WH;
+                } else if (nearRight) {
+                    this.dragMode = DragMode.RESIZE_W;
+                } else if (nearBottom) {
+                    this.dragMode = DragMode.RESIZE_H;
+                } else {
+                    this.dragMode = DragMode.MOVE;
+                }
             }
         }
     }
@@ -185,9 +285,27 @@ public class GuiHudEditor extends GuiScreen {
     @Override
     protected void mouseClickMove(int mouseX, int mouseY, int clickedMouseButton, long timeSinceLastClick) {
         super.mouseClickMove(mouseX, mouseY, clickedMouseButton, timeSinceLastClick);
-        if (this.dragging && clickedMouseButton == 0) {
-            TaskNoteConfig.hud.hudX = mouseX - this.dragOffsetX;
-            TaskNoteConfig.hud.hudY = mouseY - this.dragOffsetY;
+        if (this.dragMode == DragMode.NONE || clickedMouseButton != 0) {
+            return;
+        }
+        double scale = Math.max(0.5, TaskNoteConfig.hud.hudScale);
+        int dx = mouseX - this.dragStartMouseX;
+        int dy = mouseY - this.dragStartMouseY;
+
+        if (this.dragMode == DragMode.MOVE) {
+            TaskNoteConfig.hud.hudX = this.dragStartX + dx;
+            TaskNoteConfig.hud.hudY = this.dragStartY + dy;
+            clampPosition();
+        } else {
+            if (this.dragMode == DragMode.RESIZE_W || this.dragMode == DragMode.RESIZE_WH) {
+                int localDeltaW = (int) Math.round(dx / scale);
+                TaskNoteConfig.hud.hudWidth = HudClipboardOverlay.clampHudWidth(this.dragStartWidth + localDeltaW);
+            }
+            if (this.dragMode == DragMode.RESIZE_H || this.dragMode == DragMode.RESIZE_WH) {
+                int deltaRows = (int) Math.round(dy / (HudClipboardOverlay.ROW_HEIGHT * scale));
+                TaskNoteConfig.hud.hudMaxVisibleTasks = Math.max(1, Math.min(30, this.dragStartRows + deltaRows));
+            }
+            refreshButtonLabels();
             clampPosition();
         }
     }
@@ -195,8 +313,8 @@ public class GuiHudEditor extends GuiScreen {
     @Override
     protected void mouseReleased(int mouseX, int mouseY, int state) {
         super.mouseReleased(mouseX, mouseY, state);
-        if (this.dragging) {
-            this.dragging = false;
+        if (this.dragMode != DragMode.NONE) {
+            this.dragMode = DragMode.NONE;
             ConfigManager.sync(TaskNoteMod.MOD_ID, Config.Type.INSTANCE);
         }
     }
