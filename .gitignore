@@ -1,0 +1,35 @@
+# Gradle & ForgeGradle
+.gradle/
+build/
+out/
+bin/
+logs/
+
+# Minecraft Dev Runtime
+run/
+crash-reports/
+hs_err_pid*
+usernamecache.json
+usercache.json
+
+# Keep Gradle Wrapper JAR tracked
+*.jar
+!gradle/wrapper/gradle-wrapper.jar
+
+# IDEs & Editors
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+.classpath
+.project
+.settings/
+.factorypath
+
+# OS & Temp
+.DS_Store
+Thumbs.db
+*.swp
+*.tmp
+*.log
