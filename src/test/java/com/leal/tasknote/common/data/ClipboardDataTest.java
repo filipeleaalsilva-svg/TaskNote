@@ -66,4 +66,24 @@ class ClipboardDataTest {
         assertEquals(1, open.getSubtasks().size());
         assertTrue(!open.getSubtasks().get(0).isChecked());
     }
+
+    @Test
+    void removeAndRestorePage_recoversLastDeletedPageWithTasks() {
+        ClipboardData data = new ClipboardData();
+        TaskPage p1 = data.addPage("Main", 10);
+        TaskPage p2 = data.addPage("Accidental Delete", 10);
+        p2.addTask(new TaskEntry("t1", "Important Task"), 10);
+
+        assertTrue(data.removePage(p2.getId()));
+        assertEquals(1, data.getPages().size());
+        assertTrue(data.hasDeletedPage());
+
+        TaskPage restored = data.restoreLastDeletedPage(10);
+        assertNotNull(restored);
+        assertEquals(2, data.getPages().size());
+        assertEquals("Accidental Delete", restored.getTitle());
+        assertEquals(1, restored.getTasks().size());
+        assertEquals(restored.getId(), data.getActivePageId());
+        assertTrue(!data.hasDeletedPage());
+    }
 }
