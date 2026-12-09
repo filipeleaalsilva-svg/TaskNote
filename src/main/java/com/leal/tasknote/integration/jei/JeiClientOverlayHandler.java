@@ -16,6 +16,7 @@ import mezz.jei.api.gui.IDrawable;
 import mezz.jei.api.gui.IRecipeLayoutDrawable;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Gui;
+import net.minecraft.client.gui.GuiButton;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.gui.ScaledResolution;
 import net.minecraft.client.renderer.GlStateManager;
@@ -30,14 +31,13 @@ import org.lwjgl.input.Mouse;
 
 import java.lang.reflect.Field;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 
 /**
- * Renderiza o botao de importar receita na tela RecipesGui do JEI e trata
- * o atalho de teclado Keybinds.JEI_IMPORT sobre receitas e listas do JEI.
- *
- * Registrado apenas quando o runtime do JEI esta ativo.
+ * Renderiza o botao de importar receita na tela RecipesGui do JEI/HEI alinhado
+ * com o mesmo tamanho e estilo dos botoes nativos do layout, e trata o atalho Keybinds.JEI_IMPORT.
  */
 public class JeiClientOverlayHandler {
 
@@ -69,6 +69,7 @@ public class JeiClientOverlayHandler {
     private Field cachedPosXField;
     private Field cachedPosYField;
     private boolean posFieldsResolved = false;
+    private List<Field> cachedButtonFields = null;
 
     public JeiClientOverlayHandler(IJeiRuntime runtime) {
         this.runtime = runtime;
@@ -98,28 +99,11 @@ public class JeiClientOverlayHandler {
 
         for (int i = 0; i < layouts.size(); i++) {
             IRecipeLayoutDrawable layout = layouts.get(i);
-            int[] pos = resolveLayoutPos(layout);
-            int btnX;
-            int btnY;
-            if (pos != null) {
-                IDrawable bg = layout.getRecipeCategory().getBackground();
-                int bgW = bg != null ? bg.getWidth() : 116;
-                btnX = pos[0] + bgW + 2;
-                btnY = pos[1] + 1;
-            } else {
-                btnX = 8;
-                btnY = 8 + (i * 15);
-            }
+            RecipeButton btn = computeAlignedButton(layout, i);
+            boolean hovered = btn.contains(mouseX, mouseY);
 
-            int btnW = 16;
-            int btnH = 12;
-            boolean hovered = mouseX >= btnX && mouseX < btnX + btnW && mouseY >= btnY && mouseY < btnY + btnH;
+            drawNativeStyleMiniButton(btn.x, btn.y, btn.w, btn.h, hovered);
 
-            Gui.drawRect(btnX - 1, btnY - 1, btnX + btnW + 1, btnY + btnH + 1, 0xFF14181C);
-            Gui.drawRect(btnX, btnY, btnX + btnW, btnY + btnH, hovered ? 0xFF2997EB : 0xFF2185D0);
-            mc.fontRenderer.drawString("+T", btnX + 3, btnY + 2, 0xFFFFFFFF);
-
-            RecipeButton btn = new RecipeButton(btnX, btnY, btnW, btnH, layout);
             this.activeButtons.add(btn);
             if (hovered) {
                 hoveredBtn = btn;
@@ -140,6 +124,146 @@ public class JeiClientOverlayHandler {
                 mc.fontRenderer
             );
         }
+    }
+
+    /**
+     * Desenha um botao quadrado identico em escala/estilo aos botoes do JEI/HEI (+, favorito, bookmark)
+     * com um icone pixel-art de mini prancheta dentro.
+     */
+    private static void drawNativeStyleMiniButton(int x, int y, int w, int h, boolean hovered) {
+        int border = 0xFF0A0A0A;
+        int topHighlight = hovered ? 0xFF6B778D : 0xFF555555;
+        int fill = hovered ? 0xFF3E4A5E : 0xFF2B2B2B;
+        int bottomShadow = 0xFF171717;
+
+        Gui.drawRect(x, y, x + w, y + h, border);
+        Gui.drawRect(x + 1, y + 1, x + w - 1, y + h - 1, fill);
+        Gui.drawRect(x + 1, y + 1, x + w - 1, y + 2, topHighlight);
+        Gui.drawRect(x + 1, y + h - 2, x + w - 1, y + h - 1, bottomShadow);
+
+        // Icone pixel-art centralizado de prancheta (7x8 px)
+        int ix = x + (w - 7) / 2;
+        int iy = y + (h - 8) / 2;
+        int paperCol = hovered ? 0xFFFFFFFF : 0xFFE2E2E2;
+        int clipCol = hovered ? 0xFF54A8E8 : 0xFF2185D0;
+        int lineCol = 0xFF3A3A3A;
+
+        // Folha 5x7 + clipe azul 3x2 no topo
+        Gui.drawRect(ix + 1, iy + 1, ix + 6, iy + 8, paperCol);
+        Gui.drawRect(ix + 2, iy, ix + 5, iy + 2, clipCol);
+        // 2 linhas de checklist na mini folha
+        Gui.drawRect(ix + 2, iy + 3, ix + 5, iy + 4, lineCol);
+        Gui.drawRect(ix + 2, iy + 5, ix + 5, iy + 6, lineCol);
+    }
+
+    /**
+     * Calcula a posicao e tamanho exatos baseados nos botoes existentes do RecipeLayout (JEI e HEI),
+     * empilhando acima do botao mais alto sem sobreposicao e sem sair da coluna do layout.
+     */
+    private RecipeButton computeAlignedButton(IRecipeLayoutDrawable layout, int fallbackIndex) {
+        List<GuiButton> siblingButtons = extractLayoutButtons(layout);
+        int[] pos = resolveLayoutPos(layout);
+        IDrawable bg = layout.getRecipeCategory().getBackground();
+        int bgW = bg != null ? bg.getWidth() : 116;
+        int bgH = bg != null ? bg.getHeight() : 54;
+
+        if (!siblingButtons.isEmpty()) {
+            GuiButton ref = siblingButtons.get(0);
+            int btnW = Math.max(10, ref.width);
+            int btnH = Math.max(10, ref.height);
+            int colX = ref.x;
+
+            int minY = Integer.MAX_VALUE;
+            int maxY = Integer.MIN_VALUE;
+            for (GuiButton b : siblingButtons) {
+                if (b.x == colX) {
+                    if (b.y < minY) {
+                        minY = b.y;
+                    }
+                    if (b.y > maxY) {
+                        maxY = b.y;
+                    }
+                }
+            }
+            if (minY == Integer.MAX_VALUE) {
+                minY = ref.y;
+                maxY = ref.y;
+            }
+
+            // Calcula o passo vertical entre botoes do HEI/JEI (normalmente btnH + 2)
+            int step = btnH + 2;
+            int candidateAbove = minY - step;
+            int topLimit = (pos != null) ? (pos[1] - 5) : 28;
+
+            if (candidateAbove >= topLimit) {
+                return new RecipeButton(colX, candidateAbove, btnW, btnH, layout);
+            }
+
+            // Se a coluna da direita ja estiver cheia ate o topo (ex: 3 botoes do HEI em receita baixa),
+            // posiciona dentro da borda superior direita do card da receita, acima do slot de output,
+            // mantendo-se 100% dentro do layout da receita e sem sobrepor nenhum botao!
+            if (pos != null) {
+                int insideRightX = colX - btnW - 3;
+                int insideTopY = pos[1];
+                if (!overlapsAny(insideRightX, insideTopY, btnW, btnH, siblingButtons)) {
+                    return new RecipeButton(insideRightX, insideTopY, btnW, btnH, layout);
+                }
+            }
+
+            return new RecipeButton(colX, maxY + step, btnW, btnH, layout);
+        }
+
+        if (pos != null) {
+            int size = 12;
+            int bx = pos[0] + bgW + 3;
+            int by = pos[1] + bgH - (size * 2) - 4;
+            return new RecipeButton(bx, by, size, size, layout);
+        }
+
+        return new RecipeButton(8, 8 + (fallbackIndex * 14), 12, 12, layout);
+    }
+
+    private static boolean overlapsAny(int x, int y, int w, int h, List<GuiButton> buttons) {
+        for (GuiButton b : buttons) {
+            if (x < b.x + b.width && x + w > b.x && y < b.y + b.height && y + h > b.y) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private List<GuiButton> extractLayoutButtons(IRecipeLayoutDrawable layout) {
+        List<GuiButton> found = new ArrayList<GuiButton>();
+        try {
+            if (cachedButtonFields == null) {
+                List<Field> fields = new ArrayList<Field>();
+                Class<?> cls = layout.getClass();
+                while (cls != null && cls != Object.class) {
+                    for (Field f : cls.getDeclaredFields()) {
+                        if (GuiButton.class.isAssignableFrom(f.getType()) || Collection.class.isAssignableFrom(f.getType())) {
+                            f.setAccessible(true);
+                            fields.add(f);
+                        }
+                    }
+                    cls = cls.getSuperclass();
+                }
+                cachedButtonFields = fields;
+            }
+            for (Field f : cachedButtonFields) {
+                Object val = f.get(layout);
+                if (val instanceof GuiButton) {
+                    found.add((GuiButton) val);
+                } else if (val instanceof Collection) {
+                    for (Object item : (Collection<?>) val) {
+                        if (item instanceof GuiButton) {
+                            found.add((GuiButton) item);
+                        }
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return found;
     }
 
     @SubscribeEvent
@@ -183,7 +307,6 @@ public class JeiClientOverlayHandler {
             return;
         }
 
-        // Nao interceptar tecla quando o usuario esta digitando na busca do JEI ou no campo da prancheta
         if (runtime.getIngredientListOverlay().hasKeyboardFocus()) {
             return;
         }
@@ -197,7 +320,6 @@ public class JeiClientOverlayHandler {
 
         ExtractedRecipe recipe = null;
 
-        // 1. Se estiver na RecipesGui sobre uma receita especifica, usa exatamente aquela receita
         if (gui == runtime.getRecipesGui()) {
             List<IRecipeLayoutDrawable> layouts = getVisibleRecipeLayouts(gui);
             for (IRecipeLayoutDrawable layout : layouts) {
@@ -208,7 +330,6 @@ public class JeiClientOverlayHandler {
             }
         }
 
-        // 2. Caso contrario, verifica ingrediente sob o mouse nos overlays do JEI
         if (recipe == null) {
             ItemStack hoveredStack = getHoveredJeiStack();
             if (!hoveredStack.isEmpty()) {
