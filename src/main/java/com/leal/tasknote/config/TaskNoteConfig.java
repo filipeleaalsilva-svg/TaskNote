@@ -36,11 +36,23 @@ public class TaskNoteConfig {
     public static class Appearance {
         @Config.Comment("Clipboard GUI theme: LIGHT or DARK.")
         public GuiTheme guiTheme = GuiTheme.LIGHT;
+
+        @Config.RangeInt(min = 240, max = 520)
+        @Config.Comment("Clipboard GUI width in scaled pixels.")
+        public int boardWidth = 300;
+
+        @Config.RangeInt(min = 190, max = 380)
+        @Config.Comment("Clipboard GUI height in scaled pixels.")
+        public int boardHeight = 224;
     }
 
     public static class Hud {
         public int hudX = 8;
         public int hudY = 8;
+
+        @Config.RangeInt(min = 110, max = 380)
+        @Config.Comment("Pinned HUD card width in local pixels.")
+        public int hudWidth = 170;
 
         @Config.RangeDouble(min = 0.5, max = 2.0)
         public double hudScale = 1.0;

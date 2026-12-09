@@ -16,13 +16,18 @@ public class ClipboardData {
     public static final int DEFAULT_MAX_PAGES = 16;
     public static final int DEFAULT_MAX_TASKS = 64;
     public static final int DEFAULT_MAX_SUBTASKS = 32;
-    public static final int MAX_TITLE_LENGTH = 64;
+    public static final int MAX_TITLE_LENGTH = 180;
+    public static final int MAX_PAGE_TITLE_LENGTH = 48;
 
     private int version = CURRENT_VERSION;
     private String activePageId = "";
     private String pinnedPageId = "";
     private boolean hudPinned = false;
     private boolean showCompleted = true;
+    private int accentColorIndex = 0;
+    private int paperStyle = 0;
+    private int textColorIndex = 0;
+    private TaskPage lastDeletedPage = null;
     private final List<TaskPage> pages = new ArrayList<TaskPage>();
 
     public ClipboardData() {
@@ -76,6 +81,61 @@ public class ClipboardData {
         this.showCompleted = showCompleted;
     }
 
+    public int getAccentColorIndex() {
+        return accentColorIndex;
+    }
+
+    public void setAccentColorIndex(int accentColorIndex) {
+        this.accentColorIndex = ClipboardPalette.clampAccent(accentColorIndex);
+    }
+
+    public int getPaperStyle() {
+        return paperStyle;
+    }
+
+    public void setPaperStyle(int paperStyle) {
+        this.paperStyle = ClipboardPalette.clampPaperStyle(paperStyle);
+    }
+
+    public int getTextColorIndex() {
+        return textColorIndex;
+    }
+
+    public void setTextColorIndex(int textColorIndex) {
+        this.textColorIndex = ClipboardPalette.clampTextColor(textColorIndex);
+    }
+
+    public TaskPage getLastDeletedPage() {
+        return lastDeletedPage;
+    }
+
+    public void setLastDeletedPage(TaskPage lastDeletedPage) {
+        this.lastDeletedPage = lastDeletedPage;
+    }
+
+    public boolean hasDeletedPage() {
+        return lastDeletedPage != null;
+    }
+
+    public TaskPage restoreLastDeletedPage(int maxPages) {
+        if (lastDeletedPage == null || pages.size() >= maxPages) {
+            return null;
+        }
+        TaskPage toRestore = lastDeletedPage;
+        // Evita colisao caso exista pagina com mesmo ID
+        if (findPage(toRestore.getId()) != null) {
+            TaskPage cloned = new TaskPage(UUID.randomUUID().toString(), toRestore.getTitle());
+            for (TaskEntry t : toRestore.getTasks()) {
+                cloned.addTask(t, DEFAULT_MAX_TASKS);
+            }
+            toRestore = cloned;
+        }
+        pages.add(toRestore);
+        activePageId = toRestore.getId();
+        lastDeletedPage = null;
+        return toRestore;
+    }
+
     public List<TaskPage> getPages() {
         return Collections.unmodifiableList(pages);
     }
@@ -100,6 +160,7 @@ public class ClipboardData {
         while (it.hasNext()) {
             TaskPage page = it.next();
             if (page.getId().equals(pageId)) {
+                this.lastDeletedPage = page;
                 it.remove();
                 if (activePageId.equals(pageId)) {
                     activePageId = pages.isEmpty() ? "" : pages.get(0).getId();

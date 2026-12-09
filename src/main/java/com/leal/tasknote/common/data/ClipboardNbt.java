@@ -46,22 +46,32 @@ public final class ClipboardNbt {
         tag.setString("PinnedPageId", data.getPinnedPageId());
         tag.setBoolean("HudPinned", data.isHudPinned());
         tag.setBoolean("ShowCompleted", data.isShowCompleted());
+        tag.setInteger("AccentColor", data.getAccentColorIndex());
+        tag.setInteger("PaperStyle", data.getPaperStyle());
+        tag.setInteger("TextColor", data.getTextColorIndex());
+        if (data.getLastDeletedPage() != null) {
+            tag.setTag("LastDeletedPage", pageToNbt(data.getLastDeletedPage()));
+        }
 
         NBTTagList pagesList = new NBTTagList();
         for (TaskPage page : data.getPages()) {
-            NBTTagCompound pageTag = new NBTTagCompound();
-            pageTag.setString("Id", page.getId());
-            pageTag.setString("Title", page.getTitle());
-
-            NBTTagList tasksList = new NBTTagList();
-            for (TaskEntry task : page.getTasks()) {
-                tasksList.appendTag(taskToNbt(task));
-            }
-            pageTag.setTag("Tasks", tasksList);
-            pagesList.appendTag(pageTag);
+            pagesList.appendTag(pageToNbt(page));
         }
         tag.setTag("Pages", pagesList);
         return tag;
+    }
+
+    private static NBTTagCompound pageToNbt(TaskPage page) {
+        NBTTagCompound pageTag = new NBTTagCompound();
+        pageTag.setString("Id", page.getId());
+        pageTag.setString("Title", page.getTitle());
+
+        NBTTagList tasksList = new NBTTagList();
+        for (TaskEntry task : page.getTasks()) {
+            tasksList.appendTag(taskToNbt(task));
+        }
+        pageTag.setTag("Tasks", tasksList);
+        return pageTag;
     }
 
     public static ClipboardData fromNbt(NBTTagCompound tag) {
@@ -74,19 +84,18 @@ public final class ClipboardNbt {
         data.setPinnedPageId(tag.getString("PinnedPageId"));
         data.setHudPinned(tag.getBoolean("HudPinned"));
         data.setShowCompleted(!tag.hasKey("ShowCompleted") || tag.getBoolean("ShowCompleted"));
+        data.setAccentColorIndex(tag.getInteger("AccentColor"));
+        data.setPaperStyle(tag.getInteger("PaperStyle"));
+        data.setTextColorIndex(tag.getInteger("TextColor"));
+        if (tag.hasKey("LastDeletedPage", Constants.NBT.TAG_COMPOUND)) {
+            data.setLastDeletedPage(pageFromNbt(tag.getCompoundTag("LastDeletedPage")));
+        }
 
         NBTTagList pagesList = tag.getTagList("Pages", Constants.NBT.TAG_COMPOUND);
         for (int i = 0; i < pagesList.tagCount(); i++) {
-            NBTTagCompound pageTag = pagesList.getCompoundTagAt(i);
-            TaskPage candidate = new TaskPage(pageTag.getString("Id"), pageTag.getString("Title"));
-            TaskPage page = data.addPage(candidate, ClipboardData.DEFAULT_MAX_PAGES);
+            TaskPage page = data.addPage(pageFromNbt(pagesList.getCompoundTagAt(i)), ClipboardData.DEFAULT_MAX_PAGES);
             if (page == null) {
                 break;
-            }
-            NBTTagList tasksList = pageTag.getTagList("Tasks", Constants.NBT.TAG_COMPOUND);
-            for (int j = 0; j < tasksList.tagCount(); j++) {
-                TaskEntry task = taskFromNbt(tasksList.getCompoundTagAt(j), true);
-                page.addTask(task, ClipboardData.DEFAULT_MAX_TASKS);
             }
         }
 
@@ -94,6 +103,16 @@ public final class ClipboardNbt {
             return ClipboardData.createDefault();
         }
         return data;
+    }
+
+    private static TaskPage pageFromNbt(NBTTagCompound pageTag) {
+        TaskPage page = new TaskPage(pageTag.getString("Id"), pageTag.getString("Title"));
+        NBTTagList tasksList = pageTag.getTagList("Tasks", Constants.NBT.TAG_COMPOUND);
+        for (int j = 0; j < tasksList.tagCount(); j++) {
+            TaskEntry task = taskFromNbt(tasksList.getCompoundTagAt(j), true);
+            page.addTask(task, ClipboardData.DEFAULT_MAX_TASKS);
+        }
+        return page;
     }
 
     private static NBTTagCompound taskToNbt(TaskEntry task) {
