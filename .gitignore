@@ -16,7 +16,8 @@ usercache.json
 *.jar
 !gradle/wrapper/gradle-wrapper.jar
 
-# IDEs & Editors
+# IDEs, Editors & Agent Config
+.agents/
 .idea/
 *.iml
 *.ipr
